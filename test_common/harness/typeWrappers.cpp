@@ -23,9 +23,11 @@
     (((size_t)(_size) + (size_t)(_align)-1) & -((size_t)(_align)))
 
 #if defined(__APPLE__)
-#define kPageSize 4096
+// Apple silicon pages are 16 KB
+#define kPageSize (getpagesize())
 #include <sys/mman.h>
 #include <stdlib.h>
+#include <unistd.h>
 #elif defined(__linux__)
 #include <unistd.h>
 #define kPageSize (getpagesize())
