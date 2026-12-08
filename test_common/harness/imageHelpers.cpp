@@ -18,6 +18,7 @@
 #include <assert.h>
 #if defined(__APPLE__)
 #include <sys/mman.h>
+#include <unistd.h>
 #endif
 #if !defined(_WIN32) && !defined(__APPLE__)
 #include <malloc.h>
@@ -1320,15 +1321,17 @@ char *generate_random_image_data(image_descriptor *imageInfo,
     char *data = NULL;
     if (gDeviceType == CL_DEVICE_TYPE_CPU)
     {
-        size_t mapSize = ((allocSize + 4095L) & -4096L) + 8192;
+        // guard pages must be whole pages, 16 KB on Apple silicon
+        const size_t page = getpagesize();
+        size_t mapSize = ((allocSize + page - 1) & ~(page - 1)) + 2 * page;
 
         void *map = mmap(0, mapSize, PROT_READ | PROT_WRITE,
                          MAP_ANON | MAP_PRIVATE, 0, 0);
-        intptr_t data_end = (intptr_t)map + mapSize - 4096;
+        intptr_t data_end = (intptr_t)map + mapSize - page;
         data = (char *)(data_end - (intptr_t)allocSize);
 
-        mprotect(map, 4096, PROT_NONE);
-        mprotect((void *)((char *)map + mapSize - 4096), 4096, PROT_NONE);
+        mprotect(map, page, PROT_NONE);
+        mprotect((void *)((char *)map + mapSize - page), page, PROT_NONE);
         P.reset(data, map, mapSize, allocSize);
     }
     else
@@ -3576,8 +3579,9 @@ char *create_random_image_data(ExplicitType dataType,
     char *data = NULL;
     if (gDeviceType == CL_DEVICE_TYPE_CPU)
     {
-        size_t mapSize =
-            ((allocSize + 4095L) & -4096L) + 8192; // alloc two extra pages.
+        // guard pages must be whole pages, 16 KB on Apple silicon
+        const size_t page = getpagesize();
+        size_t mapSize = ((allocSize + page - 1) & ~(page - 1)) + 2 * page;
 
         void *map = mmap(0, mapSize, PROT_READ | PROT_WRITE,
                          MAP_ANON | MAP_PRIVATE, 0, 0);
@@ -3587,11 +3591,11 @@ char *create_random_image_data(ExplicitType dataType,
             log_error("%s:%d: mmap failed, mapSize = %zu\n", __FILE__, __LINE__,
                       mapSize);
         }
-        intptr_t data_end = (intptr_t)map + mapSize - 4096;
+        intptr_t data_end = (intptr_t)map + mapSize - page;
         data = (char *)(data_end - (intptr_t)allocSize);
 
-        mprotect(map, 4096, PROT_NONE);
-        mprotect((void *)((char *)map + mapSize - 4096), 4096, PROT_NONE);
+        mprotect(map, page, PROT_NONE);
+        mprotect((void *)((char *)map + mapSize - page), page, PROT_NONE);
         P.reset(data, map, mapSize);
     }
     else
